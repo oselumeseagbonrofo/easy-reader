@@ -21,6 +21,8 @@ import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.foundation.pager.HorizontalPager
 import androidx.compose.foundation.pager.PagerState
 import androidx.compose.foundation.shape.CircleShape
@@ -103,10 +105,18 @@ fun EpubPagerView(
     onBookmarkSelection: (chapterIndex: Int, startOffset: Int, endOffset: Int, selectedText: String) -> Unit,
     onToggleHud: () -> Unit,
     onSelectionActiveChanged: ((Boolean) -> Unit)? = null,
+    verticalListState: LazyListState? = null,
     modifier: Modifier = Modifier
 ) {
     val coroutineScope = rememberCoroutineScope()
+    val verticalPageState = if (verticalListState != null) {
+        rememberVerticalReadingPage(verticalListState)
+    } else {
+        null
+    }
+    val currentPage = verticalPageState?.value ?: pagerState.currentPage
     var activeSelection by remember { mutableStateOf<ChapterTextSelection?>(null) }
+    var selectionPageIndex by remember { mutableIntStateOf(-1) }
     var selectionAnchorOffset by remember { mutableIntStateOf(0) }
     var selectionPlacedNearTop by remember { mutableStateOf(false) }
 
@@ -115,22 +125,17 @@ fun EpubPagerView(
     }
 
     // Clear live text selection if the user navigates to another page
-    LaunchedEffect(pagerState.currentPage) {
-        activeSelection = null
+    LaunchedEffect(currentPage) {
+        if (currentPage != selectionPageIndex) {
+            activeSelection = null
+        }
     }
 
     val pageBookmarksSet = remember(bookmarks, pages) {
         resolveBookmarkedEpubPageIndices(bookmarks, pages)
     }
 
-    HorizontalPager(
-        state = pagerState,
-        beyondViewportPageCount = 1,
-        userScrollEnabled = activeSelection == null,
-        modifier = modifier
-            .fillMaxSize()
-            .background(palette.background)
-    ) { pageIndex ->
+    val pageContent: @Composable (Int) -> Unit = { pageIndex ->
         val page = pages.getOrNull(pageIndex)
         if (page != null) {
             val chapter = epubBook.chapters.getOrNull(page.chapterIndex)
@@ -151,7 +156,7 @@ fun EpubPagerView(
             }
 
             val currentSelectionOnPage = activeSelection?.takeIf {
-                pageIndex == pagerState.currentPage && it.chapterIndex == page.chapterIndex
+                pageIndex == selectionPageIndex && it.chapterIndex == page.chapterIndex
             }
 
             val currentChapterUpdated by rememberUpdatedState(chapter)
@@ -185,6 +190,7 @@ fun EpubPagerView(
                                             hit
                                         )
                                         if (sEnd > sStart) {
+                                            selectionPageIndex = pageIndex
                                             activeSelection = ChapterTextSelection(
                                                 chapterIndex = ch.index,
                                                 startCharOffset = sStart,
@@ -212,6 +218,7 @@ fun EpubPagerView(
                                                         offsetB = dragHit
                                                     )
                                                     if (range.second > range.first) {
+                                                        selectionPageIndex = pageIndex
                                                         activeSelection = ChapterTextSelection(
                                                             chapterIndex = ch.index,
                                                             startCharOffset = range.first,
@@ -223,6 +230,11 @@ fun EpubPagerView(
                                                         )
                                                     }
                                                 }
+                                            }
+                                        }
+                                        if (verticalListState != null && activeSelection != null) {
+                                            coroutineScope.launch {
+                                                verticalListState.animateScrollToItem(pageIndex)
                                             }
                                         }
                                     }
@@ -237,12 +249,14 @@ fun EpubPagerView(
                                 if (releasedCleanly && withinSlop) {
                                     if (currentSelectionUpdated != null) {
                                         activeSelection = null
+                                    } else if (verticalListState != null) {
+                                        onToggleHud()
                                     } else {
                                         val width = size.width.toFloat().coerceAtLeast(1f)
                                         val xFraction = downPos.x / width
                                         when {
                                             xFraction < 0.20f -> {
-                                                val prev = pagerState.currentPage - 1
+                                                val prev = currentPage - 1
                                                 if (prev >= 0) {
                                                     coroutineScope.launch { pagerState.animateScrollToPage(prev) }
                                                 } else {
@@ -250,7 +264,7 @@ fun EpubPagerView(
                                                 }
                                             }
                                             xFraction > 0.80f -> {
-                                                val next = pagerState.currentPage + 1
+                                                val next = currentPage + 1
                                                 if (next < pagesSizeUpdated) {
                                                     coroutineScope.launch { pagerState.animateScrollToPage(next) }
                                                 } else {
@@ -482,6 +496,33 @@ fun EpubPagerView(
                     )
                 }
             }
+        }
+    }
+
+    if (verticalListState != null) {
+        LazyColumn(
+            state = verticalListState,
+            userScrollEnabled = activeSelection == null,
+            modifier = modifier
+                .fillMaxSize()
+                .background(palette.background)
+        ) {
+            items(pages.size) { pageIndex ->
+                Box(modifier = Modifier.fillParentMaxSize()) {
+                    pageContent(pageIndex)
+                }
+            }
+        }
+    } else {
+        HorizontalPager(
+            state = pagerState,
+            beyondViewportPageCount = 1,
+            userScrollEnabled = activeSelection == null,
+            modifier = modifier
+                .fillMaxSize()
+                .background(palette.background)
+        ) { pageIndex ->
+            pageContent(pageIndex)
         }
     }
 }

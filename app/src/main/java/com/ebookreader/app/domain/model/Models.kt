@@ -152,6 +152,11 @@ enum class PdfFitMode(val label: String) {
     FIT_PAGE("Original")
 }
 
+enum class ReaderScrollMode(val label: String) {
+    HORIZONTAL("Horizontal Pages"),
+    VERTICAL("Vertical Scroll")
+}
+
 data class ReaderSettings(
     val theme: ReaderTheme = ReaderTheme.PAPER,
     val fontSizeSp: Float = 18f,
@@ -159,5 +164,6 @@ data class ReaderSettings(
     val fontFamily: ReaderFontFamily = ReaderFontFamily.SERIF,
     val pdfInvertInDark: Boolean = false,
     val pdfFitMode: PdfFitMode = PdfFitMode.FIT_SCREEN,
-    val pdfTrimMargins: Boolean = true
+    val pdfTrimMargins: Boolean = true,
+    val scrollMode: ReaderScrollMode = ReaderScrollMode.HORIZONTAL
 )

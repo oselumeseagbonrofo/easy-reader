@@ -298,8 +298,13 @@ class PdfDocumentController private constructor(
                 } else {
                     1.414f
                 }
-                val bitmapWidth = requestedWidth
-                val bitmapHeight = (bitmapWidth * aspectRatio).toInt().coerceIn(320, 3200)
+                var bitmapWidth = requestedWidth
+                var bitmapHeight = (bitmapWidth * aspectRatio).toInt()
+                if (bitmapHeight > 3200) {
+                    bitmapHeight = 3200
+                    bitmapWidth = (3200 / aspectRatio).toInt().coerceAtLeast(1)
+                }
+                bitmapHeight = bitmapHeight.coerceAtLeast(1)
 
                 val bitmap = Bitmap.createBitmap(bitmapWidth, bitmapHeight, Bitmap.Config.ARGB_8888)
                 Canvas(bitmap).drawColor(Color.WHITE)
