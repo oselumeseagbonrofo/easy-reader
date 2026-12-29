@@ -10,6 +10,7 @@ import androidx.datastore.preferences.core.stringPreferencesKey
 import androidx.datastore.preferences.preferencesDataStore
 import com.ebookreader.app.domain.model.PdfFitMode
 import com.ebookreader.app.domain.model.ReaderFontFamily
+import com.ebookreader.app.domain.model.ReaderScrollMode
 import com.ebookreader.app.domain.model.ReaderSettings
 import com.ebookreader.app.domain.model.ReaderTheme
 import kotlinx.coroutines.flow.Flow
@@ -28,6 +29,7 @@ interface ReaderPreferencesSource {
     suspend fun updatePdfInvertInDark(invert: Boolean)
     suspend fun updatePdfFitMode(mode: PdfFitMode)
     suspend fun updatePdfTrimMargins(trim: Boolean)
+    suspend fun updateScrollMode(mode: ReaderScrollMode)
 }
 
 class ReaderPreferencesRepository(private val context: Context) : ReaderPreferencesSource {
@@ -40,6 +42,7 @@ class ReaderPreferencesRepository(private val context: Context) : ReaderPreferen
         val PDF_INVERT_DARK = booleanPreferencesKey("pdf_invert_dark")
         val PDF_FIT_MODE = stringPreferencesKey("pdf_fit_mode")
         val PDF_TRIM_MARGINS = booleanPreferencesKey("pdf_trim_margins")
+        val SCROLL_MODE = stringPreferencesKey("scroll_mode")
     }
 
     override val settingsFlow: Flow<ReaderSettings> = context.readerDataStore.data.map { prefs ->
@@ -52,6 +55,9 @@ class ReaderPreferencesRepository(private val context: Context) : ReaderPreferen
         val pdfFitMode = prefs[Keys.PDF_FIT_MODE]
             ?.let { runCatching { PdfFitMode.valueOf(it) }.getOrNull() }
             ?: PdfFitMode.FIT_SCREEN
+        val scrollMode = prefs[Keys.SCROLL_MODE]
+            ?.let { runCatching { ReaderScrollMode.valueOf(it) }.getOrNull() }
+            ?: ReaderScrollMode.HORIZONTAL
         ReaderSettings(
             theme = theme,
             fontSizeSp = (prefs[Keys.FONT_SIZE_SP] ?: 18f).coerceIn(14f, 28f),
@@ -59,7 +65,8 @@ class ReaderPreferencesRepository(private val context: Context) : ReaderPreferen
             fontFamily = fontFamily,
             pdfInvertInDark = prefs[Keys.PDF_INVERT_DARK] ?: false,
             pdfFitMode = pdfFitMode,
-            pdfTrimMargins = prefs[Keys.PDF_TRIM_MARGINS] ?: true
+            pdfTrimMargins = prefs[Keys.PDF_TRIM_MARGINS] ?: true,
+            scrollMode = scrollMode
         )
     }
 
@@ -89,5 +96,9 @@ class ReaderPreferencesRepository(private val context: Context) : ReaderPreferen
 
     override suspend fun updatePdfTrimMargins(trim: Boolean) {
         context.readerDataStore.edit { it[Keys.PDF_TRIM_MARGINS] = trim }
+    }
+
+    override suspend fun updateScrollMode(mode: ReaderScrollMode) {
+        context.readerDataStore.edit { it[Keys.SCROLL_MODE] = mode.name }
     }
 }

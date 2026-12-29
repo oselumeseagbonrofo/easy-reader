@@ -28,6 +28,7 @@ import androidx.compose.ui.unit.dp
 import com.ebookreader.app.domain.model.BookFormat
 import com.ebookreader.app.domain.model.PdfFitMode
 import com.ebookreader.app.domain.model.ReaderFontFamily
+import com.ebookreader.app.domain.model.ReaderScrollMode
 import com.ebookreader.app.domain.model.ReaderSettings
 import com.ebookreader.app.domain.model.ReaderTheme
 import com.ebookreader.app.ui.theme.readerPaletteFor
@@ -45,6 +46,7 @@ fun ReaderSettingsSheet(
     onPdfFitModeChange: (PdfFitMode) -> Unit,
     onPdfTrimMarginsChange: (Boolean) -> Unit,
     onPdfInvertChange: (Boolean) -> Unit,
+    onScrollModeChange: (ReaderScrollMode) -> Unit,
     onDismiss: () -> Unit
 ) {
     ModalBottomSheet(onDismissRequest = onDismiss) {
@@ -99,6 +101,28 @@ fun ReaderSettingsSheet(
                             )
                         }
                     }
+                }
+            }
+
+            Spacer(Modifier.height(20.dp))
+
+            Text(
+                text = "Scroll Direction",
+                style = MaterialTheme.typography.labelMedium,
+                color = MaterialTheme.colorScheme.onSurfaceVariant
+            )
+            Spacer(Modifier.height(6.dp))
+            Row(
+                horizontalArrangement = Arrangement.spacedBy(10.dp),
+                modifier = Modifier.fillMaxWidth()
+            ) {
+                ReaderScrollMode.entries.forEach { mode ->
+                    FilterChip(
+                        selected = settings.scrollMode == mode,
+                        onClick = { onScrollModeChange(mode) },
+                        label = { Text(mode.label, maxLines = 1) },
+                        modifier = Modifier.weight(1f)
+                    )
                 }
             }
 
@@ -178,50 +202,52 @@ fun ReaderSettingsSheet(
                     steps = 6
                 )
             } else {
-                Text(
-                    text = "PDF Screen Fit",
-                    style = MaterialTheme.typography.labelMedium,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant
-                )
-                Spacer(Modifier.height(6.dp))
-                Row(
-                    horizontalArrangement = Arrangement.spacedBy(8.dp),
-                    modifier = Modifier.fillMaxWidth()
-                ) {
-                    PdfFitMode.entries.forEach { mode ->
-                        FilterChip(
-                            selected = settings.pdfFitMode == mode,
-                            onClick = { onPdfFitModeChange(mode) },
-                            label = { Text(mode.label, maxLines = 1) },
-                            modifier = Modifier.weight(1f)
-                        )
-                    }
-                }
-
-                Spacer(Modifier.height(10.dp))
-
-                Row(
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.SpaceBetween,
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(vertical = 6.dp)
-                ) {
-                    Column(modifier = Modifier.weight(1f)) {
-                        Text(
-                            text = "Trim PDF Whitespace Margins",
-                            style = MaterialTheme.typography.titleMedium
-                        )
-                        Text(
-                            text = "Crops outer blank page borders so text fills the phone screen.",
-                            style = MaterialTheme.typography.bodyMedium,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant
-                        )
-                    }
-                    Switch(
-                        checked = settings.pdfTrimMargins,
-                        onCheckedChange = onPdfTrimMarginsChange
+                if (settings.scrollMode == ReaderScrollMode.HORIZONTAL) {
+                    Text(
+                        text = "PDF Screen Fit",
+                        style = MaterialTheme.typography.labelMedium,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
                     )
+                    Spacer(Modifier.height(6.dp))
+                    Row(
+                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                        modifier = Modifier.fillMaxWidth()
+                    ) {
+                        PdfFitMode.entries.forEach { mode ->
+                            FilterChip(
+                                selected = settings.pdfFitMode == mode,
+                                onClick = { onPdfFitModeChange(mode) },
+                                label = { Text(mode.label, maxLines = 1) },
+                                modifier = Modifier.weight(1f)
+                            )
+                        }
+                    }
+
+                    Spacer(Modifier.height(10.dp))
+
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(vertical = 6.dp)
+                    ) {
+                        Column(modifier = Modifier.weight(1f)) {
+                            Text(
+                                text = "Trim PDF Whitespace Margins",
+                                style = MaterialTheme.typography.titleMedium
+                            )
+                            Text(
+                                text = "Crops outer blank page borders so text fills the phone screen.",
+                                style = MaterialTheme.typography.bodyMedium,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                            )
+                        }
+                        Switch(
+                            checked = settings.pdfTrimMargins,
+                            onCheckedChange = onPdfTrimMarginsChange
+                        )
+                    }
                 }
 
                 Row(

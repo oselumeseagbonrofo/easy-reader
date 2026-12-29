@@ -34,6 +34,7 @@ import com.ebookreader.app.domain.model.Bookmark
 import com.ebookreader.app.domain.model.HighlightColor
 import com.ebookreader.app.domain.model.PdfFitMode
 import com.ebookreader.app.domain.model.ReaderFontFamily
+import com.ebookreader.app.domain.model.ReaderScrollMode
 import com.ebookreader.app.domain.model.ReaderSettings
 import com.ebookreader.app.domain.model.ReaderTheme
 import com.ebookreader.app.domain.model.SearchMatch
@@ -119,6 +120,7 @@ class StateMachineBugReproductionTest {
         override suspend fun updatePdfInvertInDark(invert: Boolean) = Unit
         override suspend fun updatePdfFitMode(mode: PdfFitMode) = Unit
         override suspend fun updatePdfTrimMargins(trim: Boolean) = Unit
+        override suspend fun updateScrollMode(mode: ReaderScrollMode) = Unit
     }
 
     private data class ProgressWriteRecord(

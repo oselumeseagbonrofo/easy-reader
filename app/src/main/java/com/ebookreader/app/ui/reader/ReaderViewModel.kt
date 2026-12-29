@@ -31,6 +31,7 @@ import com.ebookreader.app.domain.model.Bookmark
 import com.ebookreader.app.domain.model.HighlightColor
 import com.ebookreader.app.domain.model.PdfFitMode
 import com.ebookreader.app.domain.model.ReaderFontFamily
+import com.ebookreader.app.domain.model.ReaderScrollMode
 import com.ebookreader.app.domain.model.ReaderSettings
 import com.ebookreader.app.domain.model.ReaderTheme
 import com.ebookreader.app.domain.model.ReadingProgressCalculator
@@ -1083,6 +1084,10 @@ class ReaderViewModel internal constructor(
 
     fun setPdfTrimMargins(trim: Boolean) {
         viewModelScope.launch { preferencesRepository.updatePdfTrimMargins(trim) }
+    }
+
+    fun setScrollMode(mode: ReaderScrollMode) {
+        viewModelScope.launch { preferencesRepository.updateScrollMode(mode) }
     }
 
     // --- EPUB On-Demand Image Loading (O(1) via Central Directory archive) ---

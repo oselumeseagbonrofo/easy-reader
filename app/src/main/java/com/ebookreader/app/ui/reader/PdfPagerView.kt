@@ -72,7 +72,7 @@ import kotlinx.coroutines.launch
 import kotlin.math.abs
 import kotlin.math.roundToInt
 
-private val NIGHT_INVERT_MATRIX = ColorMatrix(
+internal val NIGHT_INVERT_MATRIX = ColorMatrix(
     floatArrayOf(
         -0.88f, 0f, 0f, 0f, 238f,
         0f, -0.88f, 0f, 0f, 238f,
@@ -859,92 +859,121 @@ private fun PdfSinglePageSurface(
 
         val layout = pageTextLayout
         if (activeSelection != null && layout != null) {
-            val hasOverlappingHighlight = pageHighlights.any { hl ->
-                hl.startCharOffset < activeSelection.endCharOffset &&
-                    hl.endCharOffset > activeSelection.startCharOffset
-            }
-            val isExactSelectionBookmarked = pageSelectionBookmarks.any { bm ->
-                bm.epubCharOffset == activeSelection.startCharOffset &&
-                    bm.epubEndCharOffset == activeSelection.endCharOffset
-            }
-
-            SelectionFloatingBar(
+            PdfSelectionBar(
+                pageIndex = pageIndex,
+                activeSelection = activeSelection,
+                layout = layout,
+                pageHighlights = pageHighlights,
+                pageSelectionBookmarks = pageSelectionBookmarks,
                 palette = palette,
-                hasOverlappingHighlight = hasOverlappingHighlight,
-                isSelectionBookmarked = isExactSelectionBookmarked,
-                onExpandSentence = {
-                    val (s, e) = EpubSelectionHelper.expandToSentence(
-                        layout.plainText,
-                        activeSelection.startCharOffset
-                    )
-                    val (safeS, safeE) = if (e > s) {
-                        s to e
-                    } else {
-                        EpubSelectionHelper.expandRangeToWordBoundaries(
-                            layout.plainText,
-                            activeSelection.startCharOffset,
-                            activeSelection.endCharOffset
-                        )
-                    }
-                    if (safeE > safeS) {
-                        onUpdateSelection(
-                            activeSelection.copy(
-                                startCharOffset = safeS,
-                                endCharOffset = safeE,
-                                selectedText = layout.plainText.substring(safeS, safeE)
-                            )
-                        )
-                    }
-                },
-                onExpandParagraph = {
-                    val (s, e) = EpubSelectionHelper.expandToParagraph(
-                        layout.plainText,
-                        activeSelection.startCharOffset
-                    )
-                    if (e > s) {
-                        onUpdateSelection(
-                            activeSelection.copy(
-                                startCharOffset = s,
-                                endCharOffset = e,
-                                selectedText = layout.plainText.substring(s, e)
-                            )
-                        )
-                    }
-                },
-                onPickHighlightColor = { color ->
-                    onApplyHighlight(
-                        pageIndex,
-                        activeSelection.startCharOffset,
-                        activeSelection.endCharOffset,
-                        activeSelection.selectedText,
-                        color
-                    )
-                    onUpdateSelection(null)
-                },
-                onClearHighlight = {
-                    onClearHighlight(
-                        pageIndex,
-                        activeSelection.startCharOffset,
-                        activeSelection.endCharOffset
-                    )
-                    onUpdateSelection(null)
-                },
-                onBookmarkSelection = {
-                    onBookmarkSelection(
-                        pageIndex,
-                        activeSelection.startCharOffset,
-                        activeSelection.endCharOffset,
-                        activeSelection.selectedText
-                    )
-                    onUpdateSelection(null)
-                },
-                onDismiss = { onUpdateSelection(null) },
+                onUpdateSelection = onUpdateSelection,
+                onApplyHighlight = onApplyHighlight,
+                onClearHighlight = onClearHighlight,
+                onBookmarkSelection = onBookmarkSelection,
                 modifier = Modifier
                     .align(if (selectionPlacedNearTop) Alignment.BottomCenter else Alignment.TopCenter)
                     .padding(horizontal = 12.dp, vertical = 10.dp)
             )
         }
     }
+}
+
+@Composable
+internal fun PdfSelectionBar(
+    pageIndex: Int,
+    activeSelection: ChapterTextSelection,
+    layout: PdfPageTextLayout,
+    pageHighlights: List<TextHighlight>,
+    pageSelectionBookmarks: List<Bookmark>,
+    palette: ReaderPalette,
+    onUpdateSelection: (ChapterTextSelection?) -> Unit,
+    onApplyHighlight: (chapterIndex: Int, startOffset: Int, endOffset: Int, selectedText: String, color: HighlightColor) -> Unit,
+    onClearHighlight: (chapterIndex: Int, startOffset: Int, endOffset: Int) -> Unit,
+    onBookmarkSelection: (chapterIndex: Int, startOffset: Int, endOffset: Int, selectedText: String) -> Unit,
+    modifier: Modifier = Modifier
+) {
+    val hasOverlappingHighlight = pageHighlights.any { hl ->
+        hl.startCharOffset < activeSelection.endCharOffset &&
+            hl.endCharOffset > activeSelection.startCharOffset
+    }
+    val isExactSelectionBookmarked = pageSelectionBookmarks.any { bm ->
+        bm.epubCharOffset == activeSelection.startCharOffset &&
+            bm.epubEndCharOffset == activeSelection.endCharOffset
+    }
+
+    SelectionFloatingBar(
+        palette = palette,
+        hasOverlappingHighlight = hasOverlappingHighlight,
+        isSelectionBookmarked = isExactSelectionBookmarked,
+        onExpandSentence = {
+            val (s, e) = EpubSelectionHelper.expandToSentence(
+                layout.plainText,
+                activeSelection.startCharOffset
+            )
+            val (safeS, safeE) = if (e > s) {
+                s to e
+            } else {
+                EpubSelectionHelper.expandRangeToWordBoundaries(
+                    layout.plainText,
+                    activeSelection.startCharOffset,
+                    activeSelection.endCharOffset
+                )
+            }
+            if (safeE > safeS) {
+                onUpdateSelection(
+                    activeSelection.copy(
+                        startCharOffset = safeS,
+                        endCharOffset = safeE,
+                        selectedText = layout.plainText.substring(safeS, safeE)
+                    )
+                )
+            }
+        },
+        onExpandParagraph = {
+            val (s, e) = EpubSelectionHelper.expandToParagraph(
+                layout.plainText,
+                activeSelection.startCharOffset
+            )
+            if (e > s) {
+                onUpdateSelection(
+                    activeSelection.copy(
+                        startCharOffset = s,
+                        endCharOffset = e,
+                        selectedText = layout.plainText.substring(s, e)
+                    )
+                )
+            }
+        },
+        onPickHighlightColor = { color ->
+            onApplyHighlight(
+                pageIndex,
+                activeSelection.startCharOffset,
+                activeSelection.endCharOffset,
+                activeSelection.selectedText,
+                color
+            )
+            onUpdateSelection(null)
+        },
+        onClearHighlight = {
+            onClearHighlight(
+                pageIndex,
+                activeSelection.startCharOffset,
+                activeSelection.endCharOffset
+            )
+            onUpdateSelection(null)
+        },
+        onBookmarkSelection = {
+            onBookmarkSelection(
+                pageIndex,
+                activeSelection.startCharOffset,
+                activeSelection.endCharOffset,
+                activeSelection.selectedText
+            )
+            onUpdateSelection(null)
+        },
+        onDismiss = { onUpdateSelection(null) },
+        modifier = modifier
+    )
 }
 
 private fun androidx.compose.ui.graphics.drawscope.DrawScope.drawNormalizedRectList(
@@ -976,7 +1005,7 @@ private fun androidx.compose.ui.graphics.drawscope.DrawScope.drawNormalizedRectL
     }
 }
 
-private fun androidx.compose.ui.graphics.drawscope.DrawScope.drawPdfAnnotationsAndHighlights(
+internal fun androidx.compose.ui.graphics.drawscope.DrawScope.drawPdfAnnotationsAndHighlights(
     pageTextLayout: PdfPageTextLayout?,
     pageHighlights: List<TextHighlight>,
     pageSelectionBookmarks: List<Bookmark>,

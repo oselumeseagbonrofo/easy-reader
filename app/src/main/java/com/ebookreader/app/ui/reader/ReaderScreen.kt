@@ -18,6 +18,7 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.pager.rememberPagerState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
@@ -58,6 +59,7 @@ import androidx.lifecycle.LifecycleEventObserver
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.ebookreader.app.domain.model.BookFormat
+import com.ebookreader.app.domain.model.ReaderScrollMode
 import com.ebookreader.app.ui.theme.ReaderPalette
 import com.ebookreader.app.ui.theme.readerPaletteFor
 import kotlinx.coroutines.CancellationException
@@ -66,6 +68,7 @@ import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withTimeoutOrNull
 
@@ -129,41 +132,48 @@ fun ReaderScreen(
             }
 
             else -> {
-                key(uiState.book?.id) {
+                val isVertical = uiState.settings.scrollMode == ReaderScrollMode.VERTICAL
+                key(uiState.book?.id, isVertical) {
+                    val initialPage = uiState.currentPage.coerceIn(
+                        0,
+                        (uiState.totalPages - 1).coerceAtLeast(0)
+                    )
                     val pagerState = rememberPagerState(
-                        initialPage = uiState.currentPage.coerceIn(
-                            0,
-                            (uiState.totalPages - 1).coerceAtLeast(0)
-                        ),
+                        initialPage = initialPage,
                         pageCount = { uiState.totalPages.coerceAtLeast(1) }
                     )
+                    val listState = rememberLazyListState(
+                        initialFirstVisibleItemIndex = initialPage
+                    )
+                    val verticalPage by rememberVerticalReadingPage(listState)
+                    val livePage: () -> Int = { if (isVertical) verticalPage else pagerState.targetPage }
 
                     val lifecycleOwner = LocalLifecycleOwner.current
-                    DisposableEffect(lifecycleOwner, pagerState) {
+                    DisposableEffect(lifecycleOwner, pagerState, listState, isVertical) {
                         val observer = LifecycleEventObserver { _, event ->
                             if (event == Lifecycle.Event.ON_STOP) {
-                                viewModel.syncCurrentPageBeforeExit(pagerState.targetPage)
+                                viewModel.syncCurrentPageBeforeExit(livePage())
                                 viewModel.flushProgressImmediately()
                             }
                         }
                         lifecycleOwner.lifecycle.addObserver(observer)
                         onDispose {
                             lifecycleOwner.lifecycle.removeObserver(observer)
-                            viewModel.syncCurrentPageBeforeExit(pagerState.targetPage)
+                            viewModel.syncCurrentPageBeforeExit(livePage())
                             viewModel.flushProgressImmediately()
                         }
                     }
 
-                    LaunchedEffect(pagerState, uiState.isPaginating) {
+                    LaunchedEffect(pagerState, listState, isVertical, uiState.isPaginating) {
                         if (uiState.isPaginating) return@LaunchedEffect
-                        snapshotFlow { pagerState.settledPage }
+                        snapshotFlow { if (isVertical) verticalPage else pagerState.settledPage }
                             .distinctUntilChanged()
                             .collect { settled ->
                                 viewModel.onPageSettled(settled)
                             }
                     }
 
-                    LaunchedEffect(viewModel, pagerState) {
+                    LaunchedEffect(viewModel, pagerState, listState, isVertical) {
                         var snackbarJob: Job? = null
                         viewModel.effects.collect { effect ->
                             when (effect) {
@@ -171,11 +181,29 @@ fun ReaderScreen(
                                     applyScrollToPageEffect(
                                         effect = effect,
                                         liveTotalPages = { viewModel.uiState.value.totalPages },
-                                        livePagerPageCount = { pagerState.pageCount },
-                                        pageCountFlow = snapshotFlow { pagerState.pageCount },
-                                        livePagerCurrentPage = { pagerState.currentPage },
+                                        livePagerPageCount = {
+                                            if (isVertical) {
+                                                viewModel.uiState.value.totalPages.coerceAtLeast(1)
+                                            } else {
+                                                pagerState.pageCount
+                                            }
+                                        },
+                                        pageCountFlow = if (isVertical) {
+                                            viewModel.uiState.map { it.totalPages.coerceAtLeast(1) }
+                                        } else {
+                                            snapshotFlow { pagerState.pageCount }
+                                        },
+                                        livePagerCurrentPage = {
+                                            if (isVertical) verticalPage else pagerState.currentPage
+                                        },
                                         performScroll = { target, animate ->
-                                            if (animate) {
+                                            if (isVertical) {
+                                                if (animate) {
+                                                    listState.animateScrollToItem(target)
+                                                } else {
+                                                    listState.scrollToItem(target)
+                                                }
+                                            } else if (animate) {
                                                 pagerState.animateScrollToPage(target)
                                             } else {
                                                 pagerState.scrollToPage(target)
@@ -255,6 +283,7 @@ fun ReaderScreen(
                                         onSelectionActiveChanged = { active ->
                                             if (active) isHudVisible = false
                                         },
+                                        verticalListState = if (isVertical) listState else null,
                                         onToggleHud = {
                                             val (nextHud, nextExpanded) = nextHudStateOnContentTap(
                                                 isHudVisible = isHudVisible,
@@ -269,33 +298,53 @@ fun ReaderScreen(
                                     )
                                 }
                             } else if (uiState.book?.format == BookFormat.PDF && uiState.pdfController != null) {
-                                PdfPagerView(
-                                    controller = uiState.pdfController!!,
-                                    pagerState = pagerState,
-                                    settings = uiState.settings,
-                                    palette = palette,
-                                    bookmarks = uiState.bookmarks,
-                                    highlights = uiState.highlights,
-                                    searchMatches = uiState.searchMatches,
-                                    activeMatchIndex = uiState.activeMatchIndex,
-                                    onApplyHighlight = viewModel::applyHighlight,
-                                    onClearHighlight = viewModel::clearHighlightRange,
-                                    onBookmarkSelection = viewModel::toggleSelectionBookmark,
-                                    onSelectionActiveChanged = { active ->
-                                        if (active) isHudVisible = false
-                                    },
-                                    onToggleHud = {
-                                        val (nextHud, nextExpanded) = nextHudStateOnContentTap(
-                                            isHudVisible = isHudVisible,
-                                            isSearchVisible = uiState.isSearchVisible,
-                                            isSearchResultsExpanded = uiState.isSearchResultsExpanded
-                                        )
-                                        isHudVisible = nextHud
-                                        if (nextExpanded != uiState.isSearchResultsExpanded) {
-                                            viewModel.setSearchResultsExpanded(nextExpanded)
-                                        }
+                                val toggleHudAction = {
+                                    val (nextHud, nextExpanded) = nextHudStateOnContentTap(
+                                        isHudVisible = isHudVisible,
+                                        isSearchVisible = uiState.isSearchVisible,
+                                        isSearchResultsExpanded = uiState.isSearchResultsExpanded
+                                    )
+                                    isHudVisible = nextHud
+                                    if (nextExpanded != uiState.isSearchResultsExpanded) {
+                                        viewModel.setSearchResultsExpanded(nextExpanded)
                                     }
-                                )
+                                }
+                                val selectionChangedAction: (Boolean) -> Unit = { active ->
+                                    if (active) isHudVisible = false
+                                }
+                                if (isVertical) {
+                                    PdfVerticalScrollView(
+                                        controller = uiState.pdfController!!,
+                                        listState = listState,
+                                        settings = uiState.settings,
+                                        palette = palette,
+                                        bookmarks = uiState.bookmarks,
+                                        highlights = uiState.highlights,
+                                        searchMatches = uiState.searchMatches,
+                                        activeMatchIndex = uiState.activeMatchIndex,
+                                        onApplyHighlight = viewModel::applyHighlight,
+                                        onClearHighlight = viewModel::clearHighlightRange,
+                                        onBookmarkSelection = viewModel::toggleSelectionBookmark,
+                                        onSelectionActiveChanged = selectionChangedAction,
+                                        onToggleHud = toggleHudAction
+                                    )
+                                } else {
+                                    PdfPagerView(
+                                        controller = uiState.pdfController!!,
+                                        pagerState = pagerState,
+                                        settings = uiState.settings,
+                                        palette = palette,
+                                        bookmarks = uiState.bookmarks,
+                                        highlights = uiState.highlights,
+                                        searchMatches = uiState.searchMatches,
+                                        activeMatchIndex = uiState.activeMatchIndex,
+                                        onApplyHighlight = viewModel::applyHighlight,
+                                        onClearHighlight = viewModel::clearHighlightRange,
+                                        onBookmarkSelection = viewModel::toggleSelectionBookmark,
+                                        onSelectionActiveChanged = selectionChangedAction,
+                                        onToggleHud = toggleHudAction
+                                    )
+                                }
                             }
                         }
 
@@ -315,7 +364,7 @@ fun ReaderScreen(
                         isBookmarked = uiState.isCurrentPageBookmarked,
                         palette = palette,
                         onBack = {
-                            viewModel.syncCurrentPageBeforeExit(pagerState.targetPage)
+                            viewModel.syncCurrentPageBeforeExit(livePage())
                             viewModel.flushProgressImmediately()
                             onNavigateBack()
                         },
@@ -425,6 +474,7 @@ fun ReaderScreen(
                 onPdfFitModeChange = viewModel::setPdfFitMode,
                 onPdfTrimMarginsChange = viewModel::setPdfTrimMargins,
                 onPdfInvertChange = viewModel::setPdfInvertInDark,
+                onScrollModeChange = viewModel::setScrollMode,
                 onDismiss = { activeSheet = null }
             )
         }

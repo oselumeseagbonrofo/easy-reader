@@ -12,6 +12,7 @@ A modern, distraction-free native Android ebook reader built with **Kotlin** and
 - **Inline Text Selection, Highlights & Passage Bookmarks**:
   - Long-press and drag in EPUBs (with one-tap **Sentence** and **Paragraph** expand chips) to apply 4-color inline highlights or bookmark specific sentences and paragraphs directly alongside page bookmarks.
 - **Strict Page-by-Page Reading**: Horizontal paging (`HorizontalPager`) with left/right tap zones and center-tap HUD toggle.
+- **Vertical Continuous Scroll**: Optional top-to-bottom continuous scrolling for both PDF and EPUB books, including pinch-zoom and long-press text selection/highlighting in PDF vertical mode.
 - **Two-Tier Progress Tracking**:
   - Subtle `3.dp` ambient progress strip and page count always visible at the bottom of the reader screen.
   - Interactive scrubbing slider in the overlay HUD with chapter preview, return-to-spot chip, and page jumping.
